@@ -1,0 +1,38 @@
+[
+  {
+    "full_name": "ตัวอย่าง ผู้บริหารสมมติ",
+    "position": "คณบดี",
+    "position_level": "",
+    "unit": "สำนักงานคณบดี คณะครุศาสตร์",
+    "email": "exec.example@example.edu",
+    "role": "EXECUTIVE",
+    "temp_password": "ChangeMe-Exec-01!"
+  },
+  {
+    "full_name": "ตัวอย่าง หัวหน้าสำนักงานสมมติ",
+    "position": "หัวหน้าสำนักงานคณบดี",
+    "position_level": "ชำนาญการพิเศษ",
+    "unit": "สำนักงานคณบดี คณะครุศาสตร์",
+    "email": "head.example@example.edu",
+    "role": "OFFICE_HEAD",
+    "temp_password": "ChangeMe-Head-02!"
+  },
+  {
+    "full_name": "ตัวอย่าง เจ้าหน้าที่สมมติ หนึ่ง",
+    "position": "นักวิชาการศึกษา",
+    "position_level": "ปฏิบัติการ",
+    "unit": "งานบริการการศึกษา",
+    "email": "staff1.example@example.edu",
+    "role": "STAFF",
+    "temp_password": "ChangeMe-Staff-03!"
+  },
+  {
+    "full_name": "ตัวอย่าง เจ้าหน้าที่สมมติ สอง",
+    "position": "นักวิเคราะห์นโยบายและแผน",
+    "position_level": "ชำนาญการ",
+    "unit": "งานนโยบายและแผน",
+    "email": "staff2.example@example.edu",
+    "role": "STAFF",
+    "temp_password": "ChangeMe-Staff-04!"
+  }
+]
