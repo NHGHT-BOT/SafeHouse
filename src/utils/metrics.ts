@@ -125,7 +125,7 @@ export function computeDashboardMetrics(
   const todayBangkokIso = options?.todayBangkokIso ?? defaultBangkokTodayIso();
 
   const eligibleStaff = staffList
-    .filter((s) => includeInactive || s.is_active)
+    .filter((s) => s.role !== 'SUPER_ADMIN' && (includeInactive || s.is_active))
     .slice()
     .sort((a, b) => a.sort_order - b.sort_order || a.full_name.localeCompare(b.full_name, 'th'));
 

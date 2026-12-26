@@ -1,5 +1,14 @@
 [
   {
+    "full_name": "ตัวอย่าง ผู้ดูแลระบบสูงสุด",
+    "position": "ผู้ดูแลระบบ",
+    "position_level": "",
+    "unit": "สำนักงานคณบดี คณะครุศาสตร์",
+    "email": "superadmin.example@example.edu",
+    "role": "SUPER_ADMIN",
+    "temp_password": "ChangeMe-Super-00!"
+  },
+  {
     "full_name": "ตัวอย่าง ผู้บริหารสมมติ",
     "position": "คณบดี",
     "position_level": "",

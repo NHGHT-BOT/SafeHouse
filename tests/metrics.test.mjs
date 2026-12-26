@@ -109,6 +109,31 @@ test('computeDashboardMetrics excludes inactive staff by default and includes wh
   assert.equal(historical.overview.gaugeColor, 'amber');
 });
 
+test('computeDashboardMetrics excludes SUPER_ADMIN from KPIs, gauges, and perStaff', () => {
+  const superAdmin = { ...makeStaff('super', true, 0), role: 'SUPER_ADMIN' };
+  const staff = [superAdmin, makeStaff('s1', true, 1), makeStaff('s2', false, 2)];
+  const tasks = [
+    makeTask('t1', 's1', { progress: 80, status: 'IN_PROGRESS' }),
+    makeTask('t2', 'super', { progress: 0, status: 'BLOCKED' }),
+  ];
+
+  const current = computeDashboardMetrics(staff, tasks, { todayBangkokIso: TODAY });
+  assert.equal(current.perStaff.length, 1);
+  assert.equal(current.perStaff[0].staff.id, 's1');
+  assert.equal(current.overview.total, 1);
+  assert.equal(current.overview.blocked, 0);
+  assert.equal(current.overview.avgProgress, 80);
+  assert.equal(current.overview.gaugeColor, 'green');
+
+  const historical = computeDashboardMetrics(staff, tasks, {
+    includeInactive: true,
+    todayBangkokIso: TODAY,
+  });
+  assert.equal(historical.perStaff.length, 2);
+  assert.equal(historical.perStaff.some((x) => x.staff.role === 'SUPER_ADMIN'), false);
+  assert.equal(historical.overview.total, 1);
+});
+
 test('normalizeStatusAndProgress enforces DONE <-> progress = 100', () => {
   assert.deepEqual(
     normalizeStatusAndProgress({ status: 'DONE' }, { status: 'IN_PROGRESS', progress: 40 }),

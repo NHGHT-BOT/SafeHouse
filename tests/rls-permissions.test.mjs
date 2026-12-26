@@ -49,6 +49,7 @@ function asUser(roleName, authUid, innerSql) {
 }
 
 // UUIDs for fictional test users
+const UID_SUPER = '00000000-0000-0000-0000-000000000001';
 const UID_EXEC = '11111111-1111-1111-1111-111111111111';
 const UID_HEAD = '22222222-2222-2222-2222-222222222222';
 const UID_STAFF1 = '33333333-3333-3333-3333-333333333333';
@@ -102,6 +103,7 @@ test('Setup sandbox schema, roles, migration, and fictional test data', () => {
   // Insert fictional auth.users & staff
   psql(`
     INSERT INTO auth.users (id, email) VALUES
+      ('${UID_SUPER}', 'super@test.local'),
       ('${UID_EXEC}', 'exec@test.local'),
       ('${UID_HEAD}', 'head@test.local'),
       ('${UID_STAFF1}', 'staff1@test.local'),
@@ -109,6 +111,7 @@ test('Setup sandbox schema, roles, migration, and fictional test data', () => {
       ('${UID_INACTIVE}', 'inactive@test.local');
 
     INSERT INTO public.staff (auth_user_id, full_name, position, unit, email, role, is_active, must_change_password, sort_order) VALUES
+      ('${UID_SUPER}', 'Test Super Admin', 'System Admin', 'IT', 'super@test.local', 'SUPER_ADMIN', true, false, 0),
       ('${UID_EXEC}', 'Test Exec', 'Dean', 'Office', 'exec@test.local', 'EXECUTIVE', true, false, 1),
       ('${UID_HEAD}', 'Test Head', 'Head', 'Office', 'head@test.local', 'OFFICE_HEAD', true, false, 2),
       ('${UID_STAFF1}', 'Test Staff 1', 'Officer', 'Unit A', 'staff1@test.local', 'STAFF', true, true, 3),
@@ -248,7 +251,7 @@ test('STAFF permissions: own data only, RPC update own task only, no direct writ
 });
 
 test('EXECUTIVE permissions: manage all tasks (for any active staff), denied staff writes and activity_logs', () => {
-  assert.equal(psql(asUser('authenticated', UID_EXEC, `SELECT count(*) FROM public.staff;`)), '5');
+  assert.equal(psql(asUser('authenticated', UID_EXEC, `SELECT count(*) FROM public.staff;`)), '6');
   assert.equal(psql(asUser('authenticated', UID_EXEC, `SELECT count(*) FROM public.tasks;`)), '2');
   assert.equal(psql(asUser('authenticated', UID_EXEC, `SELECT count(*) FROM public.activity_logs;`)), '0');
 
@@ -306,8 +309,65 @@ test('EXECUTIVE permissions: manage all tasks (for any active staff), denied sta
   });
 });
 
-test('OFFICE_HEAD permissions: manage non-executive tasks only, read activity_logs, denied executive task writes & direct log writes', () => {
-  assert.equal(psql(asUser('authenticated', UID_HEAD, `SELECT count(*) FROM public.staff;`)), '5');
+test('SUPER_ADMIN permissions: manage all tasks, all staff roles, read activity_logs, send manual review notices', () => {
+  assert.equal(psql(asUser('authenticated', UID_SUPER, `SELECT count(*) FROM public.staff;`)), '6');
+  assert.equal(psql(asUser('authenticated', UID_SUPER, `SELECT count(*) FROM public.tasks;`)), '2');
+  const logCount = Number(psql(asUser('authenticated', UID_SUPER, `SELECT count(*) FROM public.activity_logs;`)));
+  assert.ok(logCount > 0, 'SUPER_ADMIN should read activity_logs');
+
+  // Can insert and update tasks for anyone including EXECUTIVE
+  const superTaskId = psql(
+    asUser(
+      'authenticated',
+      UID_SUPER,
+      `INSERT INTO public.tasks (title, assignee_id, assigner_id, due_date)
+       VALUES ('Super Task Exec', (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'), (SELECT id FROM public.staff WHERE auth_user_id='${UID_SUPER}'), CURRENT_DATE + 2)
+       RETURNING id;`
+    )
+  );
+  assert.ok(superTaskId);
+
+  // Can update any staff row (including SUPER_ADMIN)
+  const updatedPos = psql(
+    asUser(
+      'authenticated',
+      UID_SUPER,
+      `UPDATE public.staff SET position = 'Lead Admin' WHERE auth_user_id = '${UID_SUPER}' RETURNING position;`
+    )
+  );
+  assert.equal(updatedPos, 'Lead Admin');
+
+  // Can send MANUAL_REVIEW notification to active EXECUTIVE
+  const notifId = psql(
+    asUser(
+      'authenticated',
+      UID_SUPER,
+      `INSERT INTO public.task_notifications (task_id, recipient_id, sender_id, trigger_type, message)
+       VALUES (
+         '${taskStaff1Id}',
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'),
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_SUPER}'),
+         'MANUAL_REVIEW',
+         'Review from super admin'
+       )
+       RETURNING id;`
+    )
+  );
+  assert.ok(notifId);
+
+  // Cannot write activity_logs directly
+  psql(
+    asUser(
+      'authenticated',
+      UID_SUPER,
+      `INSERT INTO public.activity_logs (action, entity_type, entity_id) VALUES ('FAKE', 'tasks', '${taskStaff1Id}');`
+    ),
+    { expectError: true }
+  );
+});
+
+test('OFFICE_HEAD permissions: manage non-executive tasks only, cannot touch SUPER_ADMIN, read activity_logs, denied direct log writes', () => {
+  assert.equal(psql(asUser('authenticated', UID_HEAD, `SELECT count(*) FROM public.staff;`)), '6');
   assert.equal(psql(asUser('authenticated', UID_HEAD, `SELECT count(*) FROM public.tasks;`)), '2');
 
   const logCount = Number(psql(asUser('authenticated', UID_HEAD, `SELECT count(*) FROM public.activity_logs;`)));
@@ -367,12 +427,42 @@ test('OFFICE_HEAD permissions: manage non-executive tasks only, read activity_lo
     { expectError: true }
   );
 
+  // Denied INSERT task assigned to SUPER_ADMIN
+  psql(
+    asUser(
+      'authenticated',
+      UID_HEAD,
+      `INSERT INTO public.tasks (title, assignee_id, assigner_id, due_date)
+       VALUES (
+         'Head To Super Forbidden',
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_SUPER}'),
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_HEAD}'),
+         CURRENT_DATE + 2
+       );`
+    ),
+    { expectError: true }
+  );
+
   // Denied reassigning an existing STAFF task to EXECUTIVE
   psql(
     asUser(
       'authenticated',
       UID_HEAD,
       `UPDATE public.tasks SET assignee_id = (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}') WHERE id = '${taskStaff1Id}';`
+    ),
+    { expectError: true }
+  );
+
+  // Denied modifying SUPER_ADMIN staff row (0 rows affected)
+  psql(asUser('authenticated', UID_HEAD, `UPDATE public.staff SET position = 'Hacked Super' WHERE auth_user_id = '${UID_SUPER}';`));
+  assert.equal(psql(`SELECT position FROM public.staff WHERE auth_user_id = '${UID_SUPER}';`), 'System Admin');
+
+  // Denied escalating any staff row to SUPER_ADMIN
+  psql(
+    asUser(
+      'authenticated',
+      UID_HEAD,
+      `UPDATE public.staff SET role = 'SUPER_ADMIN' WHERE auth_user_id = '${UID_STAFF2}';`
     ),
     { expectError: true }
   );
@@ -521,7 +611,7 @@ test('CHECK constraint enforces DONE <-> progress = 100', () => {
 });
 
 test('service_role can read/insert/update staff, tasks, and task_notifications and read activity_logs', () => {
-  assert.equal(psql(asUser('service_role', null, `SELECT count(*) FROM public.staff;`)), '5');
+  assert.equal(psql(asUser('service_role', null, `SELECT count(*) FROM public.staff;`)), '6');
   assert.equal(psql(asUser('service_role', null, `SELECT count(*) FROM public.tasks;`)), '2');
   const logCount = Number(psql(asUser('service_role', null, `SELECT count(*) FROM public.activity_logs;`)));
   assert.ok(logCount > 0, 'service_role should be able to read activity_logs');

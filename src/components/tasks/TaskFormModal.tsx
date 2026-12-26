@@ -47,7 +47,10 @@ export function TaskFormModal({
   onDelete,
 }: TaskFormModalProps) {
   const activeStaff = staffList.filter(
-    (s) => s.is_active && (actorRole === 'EXECUTIVE' || s.role !== 'EXECUTIVE'),
+    (s) =>
+      s.is_active &&
+      s.role !== 'SUPER_ADMIN' &&
+      (actorRole === 'EXECUTIVE' || actorRole === 'SUPER_ADMIN' || s.role !== 'EXECUTIVE'),
   );
   const todayIso = getBangkokTodayIso();
 

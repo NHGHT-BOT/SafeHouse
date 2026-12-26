@@ -41,7 +41,10 @@ export function ReportsPage({ demoData }: { demoData?: ReportsDemoData }) {
 
   const activeRole = isDemo ? demoData!.role : (authStaff?.role ?? 'STAFF');
   const activeStaffId = isDemo ? demoData!.staffId : (authStaff?.id ?? null);
-  const canViewAll = activeRole === 'EXECUTIVE' || activeRole === 'OFFICE_HEAD';
+  const canViewAll =
+    activeRole === 'EXECUTIVE' ||
+    activeRole === 'OFFICE_HEAD' ||
+    activeRole === 'SUPER_ADMIN';
 
   const staffList = isDemo ? (demoData?.staffList ?? []) : realtime.staffList;
   const tasks = isDemo ? (demoData?.tasks ?? []) : realtime.tasks;
@@ -54,7 +57,9 @@ export function ReportsPage({ demoData }: { demoData?: ReportsDemoData }) {
   const defaultHalfYear: HalfYearCycle = defaultMonth >= 4 && defaultMonth <= 9 ? 'H2' : 'H1';
 
   const [scope, setScope] = useState<ReportScope>(canViewAll ? 'OVERVIEW' : 'INDIVIDUAL');
-  const [selectedStaffId, setSelectedStaffId] = useState<string>(activeStaffId ?? '');
+  const [selectedStaffId, setSelectedStaffId] = useState<string>(
+    activeRole === 'SUPER_ADMIN' ? '' : (activeStaffId ?? ''),
+  );
   const [periodType, setPeriodType] = useState<ReportPeriodType>('MONTHLY');
   const [yearCE, setYearCE] = useState<number>(defaultYearCE);
   const [month, setMonth] = useState<number>(defaultMonth);
@@ -68,6 +73,7 @@ export function ReportsPage({ demoData }: { demoData?: ReportsDemoData }) {
   const sortedAllStaff = useMemo(
     () =>
       staffList
+        .filter((s) => s.role !== 'SUPER_ADMIN')
         .slice()
         .sort(
           (a, b) =>
@@ -79,7 +85,9 @@ export function ReportsPage({ demoData }: { demoData?: ReportsDemoData }) {
   );
 
   const effectiveStaffId = canViewAll
-    ? selectedStaffId || sortedAllStaff[0]?.id || null
+    ? sortedAllStaff.some((s) => s.id === selectedStaffId)
+      ? selectedStaffId
+      : sortedAllStaff[0]?.id || null
     : activeStaffId;
 
   const staffById = useMemo(
