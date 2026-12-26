@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2,
   ClipboardList,
+  FileText,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -42,6 +43,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       });
     }
 
+    navItems.push({
+      to: '/reports',
+      label: 'รายงาน',
+      icon: <FileText className="h-4 w-4" aria-hidden="true" />,
+    });
+
     if (staff.role === 'OFFICE_HEAD') {
       navItems.push({
         to: '/staff',
@@ -58,8 +65,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   });
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-[#0F2942] text-white shadow-sm">
+    <div className="min-h-screen bg-slate-100 print:bg-white">
+      <header className="no-print sticky top-0 z-30 border-b border-slate-800 bg-[#0F2942] text-white shadow-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600/90 text-white shadow-inner">
@@ -172,7 +179,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         )}
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 print:max-w-none print:p-0">{children}</main>
     </div>
   );
 }
