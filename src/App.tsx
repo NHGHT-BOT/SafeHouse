@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
-import { DashboardPlaceholderPage } from './pages/DashboardPlaceholderPage';
+import { DashboardPage, type DashboardDemoData } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
-import { MyTasksPlaceholderPage } from './pages/MyTasksPlaceholderPage';
+import { MyTasksPage, type MyTasksDemoData } from './pages/MyTasksPage';
 import { StaffManagementPage } from './pages/StaffManagementPage';
 import type { StaffRole } from './types/database';
 
@@ -56,6 +56,62 @@ function LoginRoute() {
   return <LoginPage />;
 }
 
+// Dev-only preview wrappers (excluded from production build by Vite dead-code elimination)
+function DevDashboardPreview() {
+  const [data, setData] = useState<DashboardDemoData | null>(null);
+  useEffect(() => {
+    void import('./dev/demoPreviewData').then((mod) => {
+      setData({
+        role: 'OFFICE_HEAD',
+        staffId: mod.DEMO_PREVIEW_STAFF[0].id,
+        staffList: mod.DEMO_PREVIEW_STAFF,
+        tasks: mod.DEMO_PREVIEW_TASKS,
+      });
+    });
+  }, []);
+  if (!data) return <FullScreenLoading />;
+  return (
+    <div className="min-h-screen bg-slate-100">
+      <header className="bg-[#0F2942] px-4 py-3 text-white sm:px-6">
+        <div className="mx-auto max-w-7xl">
+          <p className="text-sm font-bold sm:text-base">ระบบติดตามสถานะงานและรายงานผลการปฏิบัติงาน</p>
+          <p className="text-xs text-sky-200">สำนักงานคณบดี คณะครุศาสตร์ มหาวิทยาลัยราชภัฏเทพสตรี (โหมดตัวอย่าง UI)</p>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        <DashboardPage demoData={data} />
+      </main>
+    </div>
+  );
+}
+
+function DevMyTasksPreview() {
+  const [data, setData] = useState<MyTasksDemoData | null>(null);
+  useEffect(() => {
+    void import('./dev/demoPreviewData').then((mod) => {
+      const targetStaff = mod.DEMO_PREVIEW_STAFF[1];
+      setData({
+        staff: targetStaff,
+        tasks: mod.DEMO_PREVIEW_TASKS.filter((t) => t.assignee_id === targetStaff.id),
+      });
+    });
+  }, []);
+  if (!data) return <FullScreenLoading />;
+  return (
+    <div className="min-h-screen bg-slate-100">
+      <header className="bg-[#0F2942] px-4 py-3 text-white sm:px-6">
+        <div className="mx-auto max-w-7xl">
+          <p className="text-sm font-bold sm:text-base">ระบบติดตามสถานะงานและรายงานผลการปฏิบัติงาน</p>
+          <p className="text-xs text-sky-200">สำนักงานคณบดี คณะครุศาสตร์ มหาวิทยาลัยราชภัฏเทพสตรี (โหมดตัวอย่าง UI)</p>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        <MyTasksPage demoData={data} />
+      </main>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -75,7 +131,7 @@ export default function App() {
             path="/dashboard"
             element={
               <ProtectedRoute allowedRoles={['EXECUTIVE', 'OFFICE_HEAD']}>
-                <DashboardPlaceholderPage />
+                <DashboardPage />
               </ProtectedRoute>
             }
           />
@@ -83,7 +139,7 @@ export default function App() {
             path="/my-tasks"
             element={
               <ProtectedRoute allowedRoles={['STAFF']}>
-                <MyTasksPlaceholderPage />
+                <MyTasksPage />
               </ProtectedRoute>
             }
           />
@@ -95,6 +151,12 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          {import.meta.env.DEV && (
+            <>
+              <Route path="/preview/dashboard" element={<DevDashboardPreview />} />
+              <Route path="/preview/my-tasks" element={<DevMyTasksPreview />} />
+            </>
+          )}
           <Route path="*" element={<HomeRedirect />} />
         </Routes>
       </HashRouter>

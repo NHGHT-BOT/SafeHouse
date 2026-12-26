@@ -2,6 +2,8 @@ export type StaffRole = 'EXECUTIVE' | 'OFFICE_HEAD' | 'STAFF';
 
 export type TaskStatus = 'PENDING' | 'IN_PROGRESS' | 'BLOCKED' | 'DONE';
 
+export type GaugeColor = 'gray' | 'red' | 'amber' | 'green';
+
 export interface StaffRecord {
   id: string;
   auth_user_id: string | null;
@@ -46,4 +48,11 @@ export const ROLE_DESCRIPTIONS: Record<StaffRole, string> = {
   EXECUTIVE: 'ดูภาพรวมและรายงานผลการปฏิบัติงานของทุกบุคลากร (อ่านอย่างเดียว)',
   OFFICE_HEAD: 'ดูภาพรวม มอบหมายงาน จัดการบุคลากร และตรวจสอบประวัติการแก้ไข',
   STAFF: 'ดูและอัปเดตความคืบหน้าเฉพาะงานที่ได้รับมอบหมายของตนเอง',
+};
+
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  PENDING: 'รอดำเนินการ',
+  IN_PROGRESS: 'กำลังดำเนินการ',
+  BLOCKED: 'ติดปัญหา',
+  DONE: 'เสร็จสิ้น',
 };
