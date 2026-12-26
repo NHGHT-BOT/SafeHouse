@@ -342,6 +342,21 @@ export function MyTasksPage({ demoData }: { demoData?: MyTasksDemoData }) {
       return { ok: false, error: message };
     }
 
+    const previousStatus = tasks.find((t) => t.id === taskId)?.status;
+    if (
+      !isDemo &&
+      (status === 'DONE' || status === 'BLOCKED') &&
+      previousStatus !== status
+    ) {
+      void supabase.functions
+        .invoke('notify-executives', {
+          body: { task_id: taskId, mode: 'AUTO_STATUS' },
+        })
+        .catch(() => {
+          // In-app notifications are created automatically by DB trigger
+        });
+    }
+
     setPageFeedback({ type: 'success', message: 'บันทึกความคืบหน้าเรียบร้อยแล้ว' });
     await realtime.refresh();
     return { ok: true };

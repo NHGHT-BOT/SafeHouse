@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CalendarDays,
@@ -29,6 +30,7 @@ export interface DashboardDemoData {
 
 export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
   const { staff: authStaff } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isDemo = Boolean(demoData);
 
   const realtime = useTasksRealtime({
@@ -41,7 +43,8 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
   const tasks = isDemo ? demoTasks : realtime.tasks;
   const activeRole = isDemo ? demoData!.role : (authStaff?.role ?? 'EXECUTIVE');
   const activeStaffId = isDemo ? demoData!.staffId : (authStaff?.id ?? null);
-  const canManage = activeRole === 'OFFICE_HEAD';
+  const canManage = activeRole === 'OFFICE_HEAD' || activeRole === 'EXECUTIVE';
+  const canNotifyExecutive = activeRole === 'OFFICE_HEAD';
 
   const [selectedStaff, setSelectedStaff] = useState<StaffRecord | null>(null);
   const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -50,6 +53,21 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null,
   );
+
+  // Auto-open the assignee's task modal when arriving from a notification (?taskId=...)
+  useEffect(() => {
+    const taskIdParam = searchParams.get('taskId');
+    if (!taskIdParam || tasks.length === 0 || staffList.length === 0) return;
+    const targetTask = tasks.find((t) => !t.is_deleted && t.id === taskIdParam);
+    if (!targetTask) return;
+    const targetStaff = staffList.find((s) => s.id === targetTask.assignee_id);
+    if (targetStaff) {
+      setSelectedStaff(targetStaff);
+      const next = new URLSearchParams(searchParams);
+      next.delete('taskId');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, tasks, staffList]);
 
   const metrics = useMemo(
     () => computeDashboardMetrics(staffList, tasks, { includeInactive: false }),
@@ -63,6 +81,10 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
         : [],
     [selectedStaff, tasks],
   );
+
+  const canManageSelectedStaff =
+    activeRole === 'EXECUTIVE' ||
+    (activeRole === 'OFFICE_HEAD' && selectedStaff?.role !== 'EXECUTIVE');
 
   const openCreateTask = (assigneeId?: string) => {
     setEditingTask(null);
@@ -114,6 +136,8 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
       return { ok: true };
     }
 
+    let savedTaskId: string | null = payload.id ?? null;
+
     if (payload.id) {
       const { error } = await supabase
         .from('tasks')
@@ -133,21 +157,46 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
       }
       setFeedback({ type: 'success', message: 'บันทึกการแก้ไขงานเรียบร้อยแล้ว' });
     } else {
-      const { error } = await supabase.from('tasks').insert({
-        title: payload.title,
-        description: payload.description,
-        assignee_id: payload.assignee_id,
-        assigner_id: activeStaffId,
-        due_date: payload.due_date,
-        progress: payload.progress,
-        status: payload.status,
-        note: payload.note,
-      });
+      const { data: inserted, error } = await supabase
+        .from('tasks')
+        .insert({
+          title: payload.title,
+          description: payload.description,
+          assignee_id: payload.assignee_id,
+          assigner_id: activeStaffId,
+          due_date: payload.due_date,
+          progress: payload.progress,
+          status: payload.status,
+          note: payload.note,
+        })
+        .select('id')
+        .single();
 
       if (error) {
         return { ok: false, error: 'ไม่สามารถสร้างงานใหม่ได้ กรุณาตรวจสอบสิทธิ์และข้อมูล' };
       }
+      savedTaskId = inserted?.id ?? null;
       setFeedback({ type: 'success', message: 'มอบหมายงานใหม่เรียบร้อยแล้ว' });
+    }
+
+    // Fire-and-forget external Email/LINE delivery when OFFICE_HEAD creates/updates a task to DONE or BLOCKED
+    if (
+      activeRole === 'OFFICE_HEAD' &&
+      savedTaskId &&
+      (payload.status === 'DONE' || payload.status === 'BLOCKED')
+    ) {
+      const previousStatus = payload.id
+        ? tasks.find((t) => t.id === payload.id)?.status
+        : undefined;
+      if (!payload.id || previousStatus !== payload.status) {
+        void supabase.functions
+          .invoke('notify-executives', {
+            body: { task_id: savedTaskId, mode: 'AUTO_STATUS' },
+          })
+          .catch(() => {
+            // In-app notifications are already created by DB trigger
+          });
+      }
     }
 
     await realtime.refresh();
@@ -176,6 +225,41 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
     setFeedback({ type: 'success', message: 'ลบงานเรียบร้อยแล้ว (เก็บประวัติไว้ในระบบ)' });
     await realtime.refresh();
     return { ok: true };
+  };
+
+  const handleNotifyExecutive = async (
+    task: TaskRecord,
+    note: string,
+  ): Promise<{ ok: boolean; error?: string; message?: string }> => {
+    if (isDemo) {
+      return { ok: true, message: 'จำลองการส่งแจ้งเตือนผู้บริหารเรียบร้อยแล้ว' };
+    }
+
+    const { data, error } = await supabase.functions.invoke('notify-executives', {
+      body: {
+        task_id: task.id,
+        mode: 'MANUAL_REVIEW',
+        note: note || undefined,
+      },
+    });
+
+    if (error) {
+      return { ok: false, error: 'ไม่สามารถส่งแจ้งเตือนผู้บริหารได้ กรุณาลองใหม่อีกครั้ง' };
+    }
+
+    const resData = (data ?? {}) as {
+      in_app_count?: number;
+      email_sent?: boolean;
+      line_sent?: boolean;
+    };
+    const channels: string[] = ['แจ้งเตือนในเว็บ'];
+    if (resData.email_sent) channels.push('อีเมล');
+    if (resData.line_sent) channels.push('LINE');
+
+    return {
+      ok: true,
+      message: `ส่งแจ้งเตือนผู้บริหารเรียบร้อยแล้ว (${channels.join(' · ')})`,
+    };
   };
 
   const liveBadge = isDemo
@@ -309,9 +393,11 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
         staff={selectedStaff}
         tasks={selectedStaffTasks}
         todayBangkokIso={metrics.todayBangkokIso}
-        canManage={canManage}
+        canManage={canManageSelectedStaff}
+        canNotifyExecutive={canNotifyExecutive}
         onAddTask={(staffId) => openCreateTask(staffId)}
         onEditTask={(task) => openEditTask(task)}
+        onNotifyExecutive={handleNotifyExecutive}
       />
 
       {canManage && (
@@ -319,6 +405,7 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
           open={taskModalOpen}
           onClose={() => setTaskModalOpen(false)}
           staffList={staffList}
+          actorRole={activeRole}
           initialTask={editingTask}
           defaultAssigneeId={defaultAssigneeId}
           onSave={handleSaveTask}

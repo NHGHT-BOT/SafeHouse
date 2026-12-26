@@ -4,6 +4,7 @@ import { ModalDialog } from '../common/ModalDialog';
 import {
   TASK_STATUS_LABELS,
   type StaffRecord,
+  type StaffRole,
   type TaskRecord,
   type TaskStatus,
 } from '../../types/database';
@@ -25,6 +26,7 @@ interface TaskFormModalProps {
   open: boolean;
   onClose: () => void;
   staffList: StaffRecord[];
+  actorRole: StaffRole;
   initialTask?: TaskRecord | null;
   defaultAssigneeId?: string;
   onSave: (payload: TaskFormPayload) => Promise<{ ok: boolean; error?: string }>;
@@ -38,12 +40,15 @@ export function TaskFormModal({
   open,
   onClose,
   staffList,
+  actorRole,
   initialTask,
   defaultAssigneeId,
   onSave,
   onDelete,
 }: TaskFormModalProps) {
-  const activeStaff = staffList.filter((s) => s.is_active);
+  const activeStaff = staffList.filter(
+    (s) => s.is_active && (actorRole === 'EXECUTIVE' || s.role !== 'EXECUTIVE'),
+  );
   const todayIso = getBangkokTodayIso();
 
   const [title, setTitle] = useState('');
@@ -70,15 +75,19 @@ export function TaskFormModal({
       setStatus(initialTask.status);
       setNote(initialTask.note ?? '');
     } else {
+      const allowedDefault =
+        defaultAssigneeId && activeStaff.some((s) => s.id === defaultAssigneeId)
+          ? defaultAssigneeId
+          : '';
       setTitle('');
       setDescription('');
-      setAssigneeId(defaultAssigneeId || activeStaff[0]?.id || '');
+      setAssigneeId(allowedDefault || activeStaff[0]?.id || '');
       setDueDate(addDaysToIso(todayIso, 7));
       setProgress(0);
       setStatus('PENDING');
       setNote('');
     }
-  }, [open, initialTask, defaultAssigneeId, todayIso]);
+  }, [open, initialTask, defaultAssigneeId, todayIso, actorRole]);
 
   const handleStatusChange = (nextStatus: TaskStatus) => {
     const normalized = normalizeStatusAndProgress({ status: nextStatus }, { status, progress });

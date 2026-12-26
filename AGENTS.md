@@ -37,13 +37,18 @@
 **activity_logs**: id, actor_id, action, entity_type, entity_id, old_data, new_data, created_at
 - เขียนด้วย database trigger เท่านั้น ไม่มีใครแก้หรือลบได้ผ่าน API
 
+**task_notifications**: id, task_id, recipient_id, sender_id, trigger_type (`MANUAL_REVIEW` / `STATUS_DONE` / `STATUS_BLOCKED`), message, is_read, read_at, created_at
+- แจ้งเตือน `STATUS_DONE` / `STATUS_BLOCKED` สร้างด้วย DB trigger อัตโนมัติ, `MANUAL_REVIEW` สร้างโดย `OFFICE_HEAD` (ผ่าน Edge Function `notify-executives` หรือ RLS INSERT ที่จำกัดสิทธิ์)
+- เปิด Realtime และให้ `EXECUTIVE` อ่าน/อัปเดตเฉพาะ `is_read`, `read_at` ของแจ้งเตือนตนเอง
+
 ## สิทธิ์ (บังคับที่ฐานข้อมูล)
 | การกระทำ | EXECUTIVE | OFFICE_HEAD | STAFF |
 |---|---|---|---|
 | ดูงาน | ทั้งหมด | ทั้งหมด | เฉพาะของตน |
 | ดูบุคลากร | ทั้งหมด | ทั้งหมด | เฉพาะของตน |
-| เพิ่ม/แก้/ลบงาน | ไม่ได้ | ได้ | ไม่ได้ |
-| แก้ progress, status, note | ไม่ได้ | ได้ | เฉพาะงานของตน |
+| เพิ่ม/แก้/ลบงาน | ได้ทุกคน | เฉพาะ `OFFICE_HEAD` และ `STAFF` (ห้าม `EXECUTIVE`) | ไม่ได้ |
+| แก้ progress, status, note | ได้ทุกงาน | เฉพาะ `OFFICE_HEAD` และ `STAFF` | เฉพาะงานของตน |
+| แจ้งเตือนผู้บริหารตรวจงาน | รับ/กดรับทราบ | ส่งแจ้งเตือน | ไม่ได้ (แจ้งอัตโนมัติเมื่อ `DONE`/`BLOCKED`) |
 | จัดการบุคลากร | ไม่ได้ | ได้ | ไม่ได้ |
 | ดู activity_logs | ไม่ได้ | ได้ | ไม่ได้ |
 | Export | ภาพรวม/รายบุคคล | ภาพรวม/รายบุคคล | เฉพาะของตน |

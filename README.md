@@ -23,8 +23,9 @@
 |---|---|---|---|
 | ดูรายการงาน | ทั้งหมด | ทั้งหมด | เฉพาะของตน |
 | ดูข้อมูลบุคลากร | ทั้งหมด | ทั้งหมด | เฉพาะของตน |
-| เพิ่ม/แก้ไข/ลบงาน | ไม่ได้ | ได้ | ไม่ได้ |
-| แก้ไข progress / status / note | ไม่ได้ | ได้ | เฉพาะงานของตน (ผ่าน RPC `update_my_task`) |
+| เพิ่ม/แก้ไข/ลบงาน | ได้ทุกคน | เฉพาะ `OFFICE_HEAD` และ `STAFF` (ห้าม `EXECUTIVE`) | ไม่ได้ |
+| แก้ไข progress / status / note | ได้ทุกงาน | เฉพาะ `OFFICE_HEAD` และ `STAFF` | เฉพาะงานของตน (ผ่าน RPC `update_my_task`) |
+| แจ้งเตือนตรวจสอบงาน | รับและกดรับทราบ (In-App + อีเมล/LINE) | กดส่งแจ้งผู้บริหารตรวจ | แจ้งอัตโนมัติเมื่อเปลี่ยนเป็น `DONE` / `BLOCKED` |
 | จัดการบัญชีบุคลากร | ไม่ได้ | ได้ (ผ่าน Edge Function) | ไม่ได้ |
 | ดูประวัติการใช้งาน (`activity_logs`) | ไม่ได้ | ได้ | ไม่ได้ |
 | ส่งออกรายงาน (A4 / CSV) | ภาพรวม / รายบุคคล | ภาพรวม / รายบุคคล | เฉพาะของตน |
@@ -114,6 +115,17 @@ docker rm -f safehouse-pg-test
    - แท็บ **Actions > Verify Live RLS Permissions > Run workflow** (branch `main`)
    - สคริปต์จะสร้างบัญชีทดสอบชั่วคราว 3 บทบาท ทดสอบการอนุญาต/ปฏิเสธทั้งหมด และลบทิ้งอัตโนมัติหลังจบทดสอบ
 
+### 3.5 การตั้งค่าแจ้งเตือนภายนอก (ทางเลือก — อีเมลและ LINE)
+ระบบแจ้งเตือนกระดิ่งภายในเว็บ (Real-time) ทำงานได้ทันทีโดยไม่ต้องตั้งค่าเพิ่มเติม หากต้องการให้ส่ง **อีเมล** และ/หรือ **LINE** เพิ่มเติม ให้ไปที่ **Supabase Dashboard > Edge Functions > Secrets** แล้วเพิ่มค่าต่อไปนี้ (หากไม่ตั้งค่า ระบบในเว็บจะยังคงทำงานได้ตามปกติ):
+
+- **อีเมลผ่าน Resend API:**
+  - `RESEND_API_KEY`: API Key จาก Resend
+  - `NOTIFY_FROM_EMAIL`: อีเมลผู้ส่งที่ยืนยันโดเมนแล้ว เช่น `SafeHouse <noreply@example.org>`
+  - `APP_URL`: URL หน้าเว็บ เช่น `https://nhght-bot.github.io/SafeHouse` *(ใช้สร้างลิงก์เปิดดูงาน)*
+- **LINE ผ่าน LINE Messaging API (Push Message):** *(LINE Notify ปิดให้บริการแล้ว)*
+  - `LINE_CHANNEL_ACCESS_TOKEN`: Channel Access Token (long-lived) ของ Messaging API Channel
+  - `LINE_EXECUTIVE_TO`: LINE User ID หรือ Group ID ผู้รับ *(คั่นด้วยเครื่องหมายจุลภาค `,` หากมีหลายคน)*
+
 ---
 
 ## 4. การสำรองและกู้คืนข้อมูล (Backup & Restore)
@@ -133,7 +145,7 @@ docker rm -f safehouse-pg-test
 1. หากกู้คืนทั้งฐานข้อมูลบน Supabase แนะนำให้ใช้ฟีเจอร์ **Restore** ใน **Database > Backups** ของ Supabase Dashboard
 2. หากกู้คืนจากไฟล์ `.sql` ไปยังโปรเจกต์ใหม่:
    - รัน migrations ทั้งหมดใน `supabase/migrations/` ก่อน (`supabase db push --yes --remote`)
-   - นำเข้าข้อมูลด้วย `psql "$DB_URL" -f backup-data.sql` โดยตรวจสอบลำดับตาราง (`staff` → `tasks` → `activity_logs`)
+   - นำเข้าข้อมูลด้วย `psql "$DB_URL" -f backup-data.sql` โดยตรวจสอบลำดับตาราง (`staff` → `tasks` → `activity_logs` → `task_notifications`)
    - ตรวจสอบความถูกต้องของบัญชีใน `auth.users` และ `staff.auth_user_id`
 
 ---
@@ -171,6 +183,7 @@ SafeHouse/
 │   ├── migrations/              # SQL schema, constraints, triggers, RLS, grants, Realtime
 │   ├── functions/
 │   │   ├── change-password/     # Edge Function เปลี่ยนรหัสผ่านและปลดล็อกครั้งแรก
+│   │   ├── notify-executives/   # Edge Function แจ้งเตือนผู้บริหาร (In-App + อีเมล/LINE)
 │   │   └── staff-admin/         # Edge Function จัดการบัญชีบุคลากร (เฉพาะ OFFICE_HEAD)
 │   └── seed/seed.mjs            # สคริปต์ seed แบบ idempotent (ไม่ log PII/secret)
 ├── src/                         # โค้ด Frontend (React + TypeScript + Tailwind)

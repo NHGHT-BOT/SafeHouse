@@ -2,6 +2,8 @@ export type StaffRole = 'EXECUTIVE' | 'OFFICE_HEAD' | 'STAFF';
 
 export type TaskStatus = 'PENDING' | 'IN_PROGRESS' | 'BLOCKED' | 'DONE';
 
+export type NotificationTriggerType = 'MANUAL_REVIEW' | 'STATUS_DONE' | 'STATUS_BLOCKED';
+
 export type GaugeColor = 'gray' | 'red' | 'amber' | 'green';
 
 export interface StaffRecord {
@@ -34,6 +36,18 @@ export interface TaskRecord {
   updated_at: string;
 }
 
+export interface TaskNotificationRecord {
+  id: string;
+  task_id: string;
+  recipient_id: string;
+  sender_id: string | null;
+  trigger_type: NotificationTriggerType;
+  message: string | null;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
 export interface StaffWithTaskCount extends StaffRecord {
   linked_task_count: number;
 }
@@ -45,8 +59,8 @@ export const ROLE_LABELS: Record<StaffRole, string> = {
 };
 
 export const ROLE_DESCRIPTIONS: Record<StaffRole, string> = {
-  EXECUTIVE: 'ดูภาพรวมและรายงานผลการปฏิบัติงานของทุกบุคลากร (อ่านอย่างเดียว)',
-  OFFICE_HEAD: 'ดูภาพรวม มอบหมายงาน จัดการบุคลากร และตรวจสอบประวัติการแก้ไข',
+  EXECUTIVE: 'ดูภาพรวม มอบหมายและแก้ไขงานได้ทุกคน พร้อมรับแจ้งเตือนเพื่อตรวจสอบงาน',
+  OFFICE_HEAD: 'มอบหมายงานแก่หัวหน้าและบุคลากร (ยกเว้นผู้บริหาร) แจ้งเตือนผู้บริหารตรวจงาน จัดการบุคลากร และดูประวัติแก้ไข',
   STAFF: 'ดูและอัปเดตความคืบหน้าเฉพาะงานที่ได้รับมอบหมายของตนเอง',
 };
 
@@ -55,4 +69,10 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   IN_PROGRESS: 'กำลังดำเนินการ',
   BLOCKED: 'ติดปัญหา',
   DONE: 'เสร็จสิ้น',
+};
+
+export const NOTIFICATION_TYPE_LABELS: Record<NotificationTriggerType, string> = {
+  MANUAL_REVIEW: 'ขอให้ตรวจสอบ',
+  STATUS_DONE: 'งานเสร็จสิ้น',
+  STATUS_BLOCKED: 'งานติดปัญหา',
 };

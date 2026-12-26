@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { ROLE_LABELS } from '../../types/database';
+import { NotificationBell } from './NotificationBell';
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const { staff, signOut } = useAuth();
@@ -106,6 +107,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
           {/* Desktop user controls */}
           <div className="hidden items-center gap-3 lg:flex">
+            {staff.role === 'EXECUTIVE' && !staff.must_change_password && (
+              <NotificationBell recipientId={staff.id} enabled={true} />
+            )}
             <div className="text-right">
               <p className="text-sm font-semibold leading-tight text-white">{staff.full_name}</p>
               <p className="text-xs text-sky-200">{ROLE_LABELS[staff.role]}</p>
@@ -120,21 +124,26 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </button>
           </div>
 
-          {/* Mobile menu toggle */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-expanded={mobileMenuOpen}
-            aria-controls="mobile-nav-menu"
-            aria-label={mobileMenuOpen ? 'ปิดเมนูนำทาง' : 'เปิดเมนูนำทาง'}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/20 text-white hover:bg-white/10 lg:hidden"
-          >
-            {mobileMenuOpen ? (
-              <X className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Menu className="h-5 w-5" aria-hidden="true" />
+          {/* Mobile controls */}
+          <div className="flex items-center gap-2 lg:hidden">
+            {staff.role === 'EXECUTIVE' && !staff.must_change_password && (
+              <NotificationBell recipientId={staff.id} enabled={true} />
             )}
-          </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-menu"
+              aria-label={mobileMenuOpen ? 'ปิดเมนูนำทาง' : 'เปิดเมนูนำทาง'}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/20 text-white hover:bg-white/10"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Mobile menu panel */}
