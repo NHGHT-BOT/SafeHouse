@@ -105,8 +105,14 @@ async function main() {
 
     const extraTaskIds = [];
 
-    // 2. Provision 3 temporary fictional accounts
+    // 2. Provision 4 temporary fictional accounts
     const accounts = {
+      SUPER: {
+        email: `rls-verify-${runTag}-super@example.invalid`,
+        password: randomPassword(),
+        role: 'SUPER_ADMIN',
+        mustChangePassword: false,
+      },
       EXEC: {
         email: `rls-verify-${runTag}-exec@example.invalid`,
         password: randomPassword(),
@@ -342,7 +348,68 @@ async function main() {
         },
       });
       assert.equal(headManualNotif.ok, true, 'OFFICE_HEAD must be able to insert MANUAL_REVIEW notification');
-      pass('OFFICE_HEAD permissions verified (read logs, denied exec assignment, manual review notification allowed)');
+
+      const headEscalateRes = await req(`/rest/v1/staff?id=eq.${accounts.STAFF.staffId}`, {
+        method: 'PATCH',
+        headers: userHeaders(headToken),
+        body: { role: 'SUPER_ADMIN' },
+      });
+      assert.ok(!headEscalateRes.ok, 'OFFICE_HEAD must not escalate any user to SUPER_ADMIN');
+
+      const headToSuperInsert = await req('/rest/v1/tasks', {
+        method: 'POST',
+        headers: userHeaders(headToken),
+        body: {
+          title: 'Head To Super Forbidden',
+          assignee_id: accounts.SUPER.staffId,
+          assigner_id: accounts.HEAD.staffId,
+          due_date: '2099-12-31',
+        },
+      });
+      assert.ok(!headToSuperInsert.ok, 'OFFICE_HEAD must be denied inserting task assigned to SUPER_ADMIN');
+      pass('OFFICE_HEAD permissions verified (read logs, denied exec/super assignment & escalation, manual review allowed)');
+
+      // 7. SUPER_ADMIN checks
+      const superToken = await signIn(accounts.SUPER.email, accounts.SUPER.password);
+      const superLogs = await req('/rest/v1/activity_logs?select=id&limit=5', {
+        headers: userHeaders(superToken),
+      });
+      assert.ok(Array.isArray(superLogs.json) && superLogs.json.length > 0, 'SUPER_ADMIN should read activity_logs');
+
+      const superInsert = await req('/rest/v1/tasks', {
+        method: 'POST',
+        headers: { ...userHeaders(superToken), Prefer: 'return=representation' },
+        body: {
+          title: `Temp Super Task ${runTag}`,
+          assignee_id: accounts.EXEC.staffId,
+          assigner_id: accounts.SUPER.staffId,
+          due_date: '2099-12-31',
+        },
+      });
+      assert.equal(superInsert.ok, true, 'SUPER_ADMIN INSERT on tasks must succeed');
+      if (superInsert.json?.[0]?.id) extraTaskIds.push(superInsert.json[0].id);
+
+      const superUpdateStaff = await req(`/rest/v1/staff?id=eq.${accounts.SUPER.staffId}`, {
+        method: 'PATCH',
+        headers: { ...userHeaders(superToken), Prefer: 'return=representation' },
+        body: { position: 'Temp Super Updated' },
+      });
+      assert.equal(superUpdateStaff.ok, true, 'SUPER_ADMIN must be able to update staff rows');
+      assert.equal(superUpdateStaff.json?.[0]?.position, 'Temp Super Updated');
+
+      const superManualNotif = await req('/rest/v1/task_notifications', {
+        method: 'POST',
+        headers: { ...userHeaders(superToken), Prefer: 'return=representation' },
+        body: {
+          task_id: tempTaskId,
+          recipient_id: accounts.EXEC.staffId,
+          sender_id: accounts.SUPER.staffId,
+          trigger_type: 'MANUAL_REVIEW',
+          message: 'Live verify super admin review',
+        },
+      });
+      assert.equal(superManualNotif.ok, true, 'SUPER_ADMIN must be able to insert MANUAL_REVIEW notification');
+      pass('SUPER_ADMIN permissions verified (tasks for all, staff update, activity_logs, manual review)');
 
       console.log(`\nALL LIVE RLS CHECKS PASSED (${passed}/${passed}).`);
     } finally {

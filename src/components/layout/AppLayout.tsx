@@ -59,7 +59,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       icon: <FileText className="h-4 w-4" aria-hidden="true" />,
     });
 
-    if (staff.role === 'OFFICE_HEAD') {
+    if (staff.role === 'OFFICE_HEAD' || staff.role === 'SUPER_ADMIN') {
       navItems.push({
         to: '/staff',
         label: 'จัดการบุคลากร',

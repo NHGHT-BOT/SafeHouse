@@ -142,9 +142,13 @@ async function main() {
 
   if (existingTasks.length === 0) {
     const allStaff = await apiFetch('/rest/v1/staff?is_active=eq.true&select=id,role&order=sort_order.asc');
-    const head = allStaff.find((s) => s.role === 'OFFICE_HEAD') || allStaff[0];
-    const staffAssignees = allStaff.filter((s) => s.role === 'STAFF');
-    const targets = staffAssignees.length > 0 ? staffAssignees : allStaff;
+    const nonSuperStaff = allStaff.filter((s) => s.role !== 'SUPER_ADMIN');
+    const head = nonSuperStaff.find((s) => s.role === 'OFFICE_HEAD') || nonSuperStaff[0] || allStaff[0];
+    const staffAssignees = nonSuperStaff.filter((s) => s.role === 'STAFF');
+    const targets = staffAssignees.length > 0 ? staffAssignees : nonSuperStaff;
+    if (targets.length === 0) {
+      throw new Error('No assignable non-SUPER_ADMIN staff records found for sample tasks');
+    }
 
     const sampleTemplates = [
       {

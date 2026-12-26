@@ -47,6 +47,10 @@ type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 
 export function StaffManagementPage() {
   const { staff: currentStaff } = useAuth();
+  const isSuperAdmin = currentStaff?.role === 'SUPER_ADMIN';
+  const roleOptions: StaffRole[] = isSuperAdmin
+    ? ['STAFF', 'OFFICE_HEAD', 'EXECUTIVE', 'SUPER_ADMIN']
+    : ['STAFF', 'OFFICE_HEAD', 'EXECUTIVE'];
 
   const [rows, setRows] = useState<StaffWithTaskCount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -363,7 +367,7 @@ export function StaffManagementPage() {
             <span>จัดการบุคลากร</span>
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            เพิ่มบัญชี แก้ไขข้อมูล รีเซ็ตรหัสผ่านชั่วคราว และระงับบัญชีผู้ใช้งาน (เฉพาะหัวหน้าสำนักงานคณบดี)
+            เพิ่มบัญชี แก้ไขข้อมูล รีเซ็ตรหัสผ่านชั่วคราว และระงับบัญชีผู้ใช้งาน (เฉพาะผู้ดูแลระบบสูงสุดและหัวหน้าสำนักงานคณบดี)
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -543,6 +547,7 @@ export function StaffManagementPage() {
               <tbody className="divide-y divide-slate-200">
                 {filteredRows.map((person) => {
                   const isSelf = currentStaff?.id === person.id;
+                  const canManageRow = isSuperAdmin || person.role !== 'SUPER_ADMIN';
                   return (
                     <tr
                       key={person.id}
@@ -571,12 +576,18 @@ export function StaffManagementPage() {
                         </div>
                       </td>
                       <td data-label="บทบาท" className="px-4 py-3.5">
-                        <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            person.role === 'SUPER_ADMIN'
+                              ? 'bg-indigo-100 text-indigo-900'
+                              : 'bg-slate-100 text-slate-800'
+                          }`}
+                        >
                           {ROLE_LABELS[person.role]}
                         </span>
                       </td>
                       <td data-label="งานที่ผูกอยู่" className="px-4 py-3.5 font-semibold text-slate-700">
-                        {person.linked_task_count} งาน
+                        {person.role === 'SUPER_ADMIN' ? '-' : `${person.linked_task_count} งาน`}
                       </td>
                       <td data-label="สถานะ" className="px-4 py-3.5">
                         <div className="flex flex-wrap justify-end gap-1.5 sm:justify-start">
@@ -597,46 +608,54 @@ export function StaffManagementPage() {
                         </div>
                       </td>
                       <td data-label="จัดการ" className="px-4 py-3.5">
-                        <div className="flex flex-wrap items-center justify-start gap-1.5 sm:justify-end">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(person)}
-                            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>แก้ไข</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openResetModal(person)}
-                            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-                          >
-                            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>รีเซ็ตรหัส</span>
-                          </button>
-                          {person.is_active ? (
+                        {canManageRow ? (
+                          <div className="flex flex-wrap items-center justify-start gap-1.5 sm:justify-end">
                             <button
                               type="button"
-                              disabled={isSelf}
-                              onClick={() => setDeactivateTarget(person)}
-                              title={isSelf ? 'ไม่สามารถระงับบัญชีของตนเองได้' : undefined}
-                              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-2.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40"
+                              onClick={() => openEditModal(person)}
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                             >
-                              <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>ระงับ</span>
+                              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>แก้ไข</span>
                             </button>
-                          ) : (
                             <button
                               type="button"
-                              disabled={submitting}
-                              onClick={() => void handleReactivate(person)}
-                              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                              onClick={() => openResetModal(person)}
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
                             >
-                              <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>เปิดใช้งาน</span>
+                              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>รีเซ็ตรหัส</span>
                             </button>
-                          )}
-                        </div>
+                            {person.is_active ? (
+                              <button
+                                type="button"
+                                disabled={isSelf}
+                                onClick={() => setDeactivateTarget(person)}
+                                title={isSelf ? 'ไม่สามารถระงับบัญชีของตนเองได้' : undefined}
+                                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-2.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>ระงับ</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                onClick={() => void handleReactivate(person)}
+                                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                              >
+                                <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>เปิดใช้งาน</span>
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex justify-start sm:justify-end">
+                            <span className="inline-flex rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500">
+                              จัดการได้เฉพาะ Super Admin
+                            </span>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -731,7 +750,7 @@ export function StaffManagementPage() {
               บทบาทในระบบ <span className="text-red-600">*</span>
             </legend>
             <div className="flex flex-wrap gap-2">
-              {(['STAFF', 'OFFICE_HEAD', 'EXECUTIVE'] as const).map((r) => (
+              {roleOptions.map((r) => (
                 <label
                   key={r}
                   className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium ${
@@ -883,8 +902,8 @@ export function StaffManagementPage() {
           <fieldset className="space-y-2">
             <legend className="text-sm font-semibold text-slate-700">บทบาทในระบบ</legend>
             <div className="flex flex-wrap gap-2">
-              {(['STAFF', 'OFFICE_HEAD', 'EXECUTIVE'] as const).map((r) => {
-                const disabledSelf = editTarget?.id === currentStaff?.id && r !== 'OFFICE_HEAD';
+              {roleOptions.map((r) => {
+                const disabledSelf = editTarget?.id === currentStaff?.id && r !== currentStaff?.role;
                 return (
                   <label
                     key={r}

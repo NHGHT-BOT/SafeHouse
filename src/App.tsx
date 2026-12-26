@@ -159,7 +159,7 @@ export default function App() {
           <Route
             path="/dashboard"
             element={
-              <ProtectedRoute allowedRoles={['EXECUTIVE', 'OFFICE_HEAD']}>
+              <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'EXECUTIVE', 'OFFICE_HEAD']}>
                 <DashboardPage />
               </ProtectedRoute>
             }
@@ -175,7 +175,7 @@ export default function App() {
           <Route
             path="/reports"
             element={
-              <ProtectedRoute allowedRoles={['EXECUTIVE', 'OFFICE_HEAD', 'STAFF']}>
+              <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'EXECUTIVE', 'OFFICE_HEAD', 'STAFF']}>
                 <ReportsPage />
               </ProtectedRoute>
             }
@@ -183,7 +183,7 @@ export default function App() {
           <Route
             path="/staff"
             element={
-              <ProtectedRoute allowedRoles={['OFFICE_HEAD']}>
+              <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OFFICE_HEAD']}>
                 <StaffManagementPage />
               </ProtectedRoute>
             }

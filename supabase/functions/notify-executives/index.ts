@@ -162,18 +162,22 @@ export default {
 
     // Authorization per mode
     if (mode === 'MANUAL_REVIEW') {
-      if (caller.role !== 'OFFICE_HEAD') {
+      if (caller.role !== 'OFFICE_HEAD' && caller.role !== 'SUPER_ADMIN') {
         return Response.json(
-          { error: 'เฉพาะหัวหน้าสำนักงานคณบดีเท่านั้นที่สามารถส่งแจ้งเตือนงานให้ผู้บริหารตรวจได้' },
+          { error: 'เฉพาะหัวหน้าสำนักงานคณบดีหรือผู้ดูแลระบบสูงสุดเท่านั้นที่สามารถส่งแจ้งเตือนงานให้ผู้บริหารตรวจได้' },
           { status: 403 },
         );
       }
     } else {
-      // AUTO_STATUS: STAFF (own task only) or OFFICE_HEAD
+      // AUTO_STATUS: STAFF (own task only), OFFICE_HEAD, or SUPER_ADMIN
       if (caller.role === 'STAFF' && task.assignee_id !== caller.id) {
         return Response.json({ error: 'ไม่มีสิทธิ์แจ้งเตือนงานของผู้อื่น' }, { status: 403 });
       }
-      if (caller.role !== 'STAFF' && caller.role !== 'OFFICE_HEAD') {
+      if (
+        caller.role !== 'STAFF' &&
+        caller.role !== 'OFFICE_HEAD' &&
+        caller.role !== 'SUPER_ADMIN'
+      ) {
         return Response.json({ error: 'ไม่มีสิทธิ์เรียกใช้การแจ้งเตือนอัตโนมัติ' }, { status: 403 });
       }
       if (task.status !== 'DONE' && task.status !== 'BLOCKED') {

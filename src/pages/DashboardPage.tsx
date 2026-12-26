@@ -43,8 +43,12 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
   const tasks = isDemo ? demoTasks : realtime.tasks;
   const activeRole = isDemo ? demoData!.role : (authStaff?.role ?? 'EXECUTIVE');
   const activeStaffId = isDemo ? demoData!.staffId : (authStaff?.id ?? null);
-  const canManage = activeRole === 'OFFICE_HEAD' || activeRole === 'EXECUTIVE';
-  const canNotifyExecutive = activeRole === 'OFFICE_HEAD';
+  const canManage =
+    activeRole === 'OFFICE_HEAD' ||
+    activeRole === 'EXECUTIVE' ||
+    activeRole === 'SUPER_ADMIN';
+  const canNotifyExecutive =
+    activeRole === 'OFFICE_HEAD' || activeRole === 'SUPER_ADMIN';
 
   const [selectedStaff, setSelectedStaff] = useState<StaffRecord | null>(null);
   const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -84,7 +88,10 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
 
   const canManageSelectedStaff =
     activeRole === 'EXECUTIVE' ||
-    (activeRole === 'OFFICE_HEAD' && selectedStaff?.role !== 'EXECUTIVE');
+    activeRole === 'SUPER_ADMIN' ||
+    (activeRole === 'OFFICE_HEAD' &&
+      selectedStaff?.role !== 'EXECUTIVE' &&
+      selectedStaff?.role !== 'SUPER_ADMIN');
 
   const openCreateTask = (assigneeId?: string) => {
     setEditingTask(null);
@@ -179,9 +186,9 @@ export function DashboardPage({ demoData }: { demoData?: DashboardDemoData }) {
       setFeedback({ type: 'success', message: 'มอบหมายงานใหม่เรียบร้อยแล้ว' });
     }
 
-    // Fire-and-forget external Email/LINE delivery when OFFICE_HEAD creates/updates a task to DONE or BLOCKED
+    // Fire-and-forget external Email/LINE delivery when OFFICE_HEAD or SUPER_ADMIN creates/updates a task to DONE or BLOCKED
     if (
-      activeRole === 'OFFICE_HEAD' &&
+      (activeRole === 'OFFICE_HEAD' || activeRole === 'SUPER_ADMIN') &&
       savedTaskId &&
       (payload.status === 'DONE' || payload.status === 'BLOCKED')
     ) {

@@ -1,8 +1,8 @@
 import { withSupabase } from 'npm:@supabase/server@^1';
 
-type StaffRole = 'EXECUTIVE' | 'OFFICE_HEAD' | 'STAFF';
+type StaffRole = 'SUPER_ADMIN' | 'EXECUTIVE' | 'OFFICE_HEAD' | 'STAFF';
 
-const VALID_ROLES = new Set<StaffRole>(['EXECUTIVE', 'OFFICE_HEAD', 'STAFF']);
+const VALID_ROLES = new Set<StaffRole>(['SUPER_ADMIN', 'EXECUTIVE', 'OFFICE_HEAD', 'STAFF']);
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 function isNonEmptyString(val: unknown): val is string {
@@ -26,7 +26,7 @@ export default {
       return Response.json({ error: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง' }, { status: 401 });
     }
 
-    // Verify caller is an active OFFICE_HEAD who completed first-login password setup
+    // Verify caller is an active OFFICE_HEAD or SUPER_ADMIN who completed first-login password setup
     const { data: caller, error: callerError } = await ctx.supabaseAdmin
       .from('staff')
       .select('id, role, is_active, must_change_password')
@@ -38,13 +38,15 @@ export default {
       !caller ||
       !caller.is_active ||
       caller.must_change_password ||
-      caller.role !== 'OFFICE_HEAD'
+      (caller.role !== 'OFFICE_HEAD' && caller.role !== 'SUPER_ADMIN')
     ) {
       return Response.json(
-        { error: 'เฉพาะหัวหน้าสำนักงานคณบดีที่ใช้งานอยู่เท่านั้นที่มีสิทธิ์จัดการบุคลากร' },
+        { error: 'เฉพาะผู้ดูแลระบบสูงสุดหรือหัวหน้าสำนักงานคณบดีที่ใช้งานอยู่เท่านั้นที่มีสิทธิ์จัดการบุคลากร' },
         { status: 403 },
       );
     }
+
+    const isSuperAdmin = caller.role === 'SUPER_ADMIN';
 
     let body: Record<string, unknown>;
     try {
@@ -70,6 +72,12 @@ export default {
 
       if (!fullName || !position || !unit || !email || !isValidRole(role)) {
         return Response.json({ error: 'กรุณากรอกข้อมูลบุคลากรที่จำเป็นให้ครบถ้วน' }, { status: 400 });
+      }
+      if (!isSuperAdmin && role === 'SUPER_ADMIN') {
+        return Response.json(
+          { error: 'เฉพาะผู้ดูแลระบบสูงสุดเท่านั้นที่สามารถสร้างบัญชีผู้ดูแลระบบสูงสุดได้' },
+          { status: 403 },
+        );
       }
       if (!EMAIL_RE.test(email)) {
         return Response.json({ error: 'รูปแบบอีเมลไม่ถูกต้อง' }, { status: 400 });
@@ -153,10 +161,26 @@ export default {
       if (!staffId || !fullName || !position || !unit || !isValidRole(role)) {
         return Response.json({ error: 'กรุณากรอกข้อมูลแก้ไขให้ครบถ้วน' }, { status: 400 });
       }
-      if (staffId === caller.id && role !== 'OFFICE_HEAD') {
+      if (staffId === caller.id && role !== caller.role) {
         return Response.json(
-          { error: 'ไม่สามารถเปลี่ยนบทบาทของตนเองออกจากหัวหน้าสำนักงานคณบดีได้' },
+          { error: 'ไม่สามารถเปลี่ยนบทบาทของตนเองออกจากบทบาทปัจจุบันได้' },
           { status: 400 },
+        );
+      }
+
+      const { data: target, error: targetError } = await ctx.supabaseAdmin
+        .from('staff')
+        .select('id, role')
+        .eq('id', staffId)
+        .maybeSingle();
+
+      if (targetError || !target) {
+        return Response.json({ error: 'ไม่พบข้อมูลบุคลากร' }, { status: 404 });
+      }
+      if (!isSuperAdmin && (target.role === 'SUPER_ADMIN' || role === 'SUPER_ADMIN')) {
+        return Response.json(
+          { error: 'เฉพาะผู้ดูแลระบบสูงสุดเท่านั้นที่สามารถแก้ไขหรือกำหนดบทบาทผู้ดูแลระบบสูงสุดได้' },
+          { status: 403 },
         );
       }
 
@@ -198,7 +222,7 @@ export default {
 
       const { data: target, error: targetError } = await ctx.supabaseAdmin
         .from('staff')
-        .select('id, auth_user_id, is_active')
+        .select('id, auth_user_id, is_active, role')
         .eq('id', staffId)
         .maybeSingle();
 
@@ -206,6 +230,12 @@ export default {
         return Response.json(
           { error: 'ไม่พบบัญชีผู้ใช้ของบุคลากรที่ระบุ' },
           { status: 404 },
+        );
+      }
+      if (!isSuperAdmin && target.role === 'SUPER_ADMIN') {
+        return Response.json(
+          { error: 'เฉพาะผู้ดูแลระบบสูงสุดเท่านั้นที่สามารถรีเซ็ตรหัสผ่านบัญชีผู้ดูแลระบบสูงสุดได้' },
+          { status: 403 },
         );
       }
 
@@ -250,12 +280,18 @@ export default {
 
       const { data: target, error: targetError } = await ctx.supabaseAdmin
         .from('staff')
-        .select('id, auth_user_id, is_active')
+        .select('id, auth_user_id, is_active, role')
         .eq('id', staffId)
         .maybeSingle();
 
       if (targetError || !target) {
         return Response.json({ error: 'ไม่พบข้อมูลบุคลากร' }, { status: 404 });
+      }
+      if (!isSuperAdmin && target.role === 'SUPER_ADMIN') {
+        return Response.json(
+          { error: 'เฉพาะผู้ดูแลระบบสูงสุดเท่านั้นที่สามารถระงับบัญชีผู้ดูแลระบบสูงสุดได้' },
+          { status: 403 },
+        );
       }
 
       const { error: deactivateError } = await ctx.supabase
@@ -294,12 +330,18 @@ export default {
 
       const { data: target, error: targetError } = await ctx.supabaseAdmin
         .from('staff')
-        .select('id, auth_user_id')
+        .select('id, auth_user_id, role')
         .eq('id', staffId)
         .maybeSingle();
 
       if (targetError || !target) {
         return Response.json({ error: 'ไม่พบข้อมูลบุคลากร' }, { status: 404 });
+      }
+      if (!isSuperAdmin && target.role === 'SUPER_ADMIN') {
+        return Response.json(
+          { error: 'เฉพาะผู้ดูแลระบบสูงสุดเท่านั้นที่สามารถเปิดใช้งานบัญชีผู้ดูแลระบบสูงสุดได้' },
+          { status: 403 },
+        );
       }
 
       const { error: reactivateError } = await ctx.supabase

@@ -1,4 +1,4 @@
-export type StaffRole = 'EXECUTIVE' | 'OFFICE_HEAD' | 'STAFF';
+export type StaffRole = 'SUPER_ADMIN' | 'EXECUTIVE' | 'OFFICE_HEAD' | 'STAFF';
 
 export type TaskStatus = 'PENDING' | 'IN_PROGRESS' | 'BLOCKED' | 'DONE';
 
@@ -53,12 +53,14 @@ export interface StaffWithTaskCount extends StaffRecord {
 }
 
 export const ROLE_LABELS: Record<StaffRole, string> = {
+  SUPER_ADMIN: 'ผู้ดูแลระบบสูงสุด',
   EXECUTIVE: 'ผู้บริหาร',
   OFFICE_HEAD: 'หัวหน้าสำนักงานคณบดี',
   STAFF: 'บุคลากร',
 };
 
 export const ROLE_DESCRIPTIONS: Record<StaffRole, string> = {
+  SUPER_ADMIN: 'จัดการงานทุกคน จัดการบุคลากรทุกบทบาท ดูประวัติแก้ไข และออกรายงาน (ไม่นับรวมใน KPI สำนักงาน)',
   EXECUTIVE: 'ดูภาพรวม มอบหมายและแก้ไขงานได้ทุกคน พร้อมรับแจ้งเตือนเพื่อตรวจสอบงาน',
   OFFICE_HEAD: 'มอบหมายงานแก่หัวหน้าและบุคลากร (ยกเว้นผู้บริหาร) แจ้งเตือนผู้บริหารตรวจงาน จัดการบุคลากร และดูประวัติแก้ไข',
   STAFF: 'ดูและอัปเดตความคืบหน้าเฉพาะงานที่ได้รับมอบหมายของตนเอง',
