@@ -165,13 +165,26 @@ test('First-login must_change_password=true blocks tasks & RPC until completed',
   psql(asUser('authenticated', UID_STAFF1, `SELECT public.update_my_task('${taskStaff1Id}', 50, 'IN_PROGRESS', 'blocked');`), {
     expectError: true,
   });
+  // Staff 1 cannot bypass password change by calling complete_password_change() directly
+  psql(asUser('authenticated', UID_STAFF1, `SELECT public.complete_password_change();`), {
+    expectError: true,
+  });
 
-  // Complete password change (committed)
+  // Simulate OFFICE_HEAD with must_change_password=true attempting to update staff directly (0 rows affected)
+  psql(`
+    UPDATE public.staff SET must_change_password = true WHERE auth_user_id = '${UID_HEAD}';
+  `);
+  psql(asUser('authenticated', UID_HEAD, `UPDATE public.staff SET position = 'Hacked' WHERE auth_user_id = '${UID_STAFF2}';`));
+  assert.equal(psql(`SELECT position FROM public.staff WHERE auth_user_id = '${UID_STAFF2}';`), 'Officer');
+  psql(`
+    UPDATE public.staff SET must_change_password = false WHERE auth_user_id = '${UID_HEAD}';
+  `);
+
+  // Simulate change-password Edge Function completing password change as service_role (committed)
   psql(`
     BEGIN;
-    SET LOCAL ROLE authenticated;
-    SELECT set_config('request.jwt.claim.sub', '${UID_STAFF1}', true);
-    SELECT public.complete_password_change();
+    SET LOCAL ROLE service_role;
+    UPDATE public.staff SET must_change_password = false WHERE auth_user_id = '${UID_STAFF1}' AND is_active = true;
     COMMIT;
   `);
 
