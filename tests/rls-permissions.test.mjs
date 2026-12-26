@@ -150,6 +150,7 @@ test('Unauthenticated (anon) cannot read or write any table or RPC', () => {
   psql(asUser('anon', null, `SELECT count(*) FROM public.staff;`), { expectError: true });
   psql(asUser('anon', null, `SELECT count(*) FROM public.tasks;`), { expectError: true });
   psql(asUser('anon', null, `SELECT count(*) FROM public.activity_logs;`), { expectError: true });
+  psql(asUser('anon', null, `SELECT count(*) FROM public.task_notifications;`), { expectError: true });
 
   psql(asUser('anon', null, `SELECT public.update_my_task('${taskStaff1Id}', 50, 'IN_PROGRESS', 'hack');`), {
     expectError: true,
@@ -192,13 +193,14 @@ test('First-login must_change_password=true blocks tasks & RPC until completed',
   assert.equal(psql(asUser('authenticated', UID_STAFF1, `SELECT count(*) FROM public.tasks;`)), '1');
 });
 
-test('STAFF permissions: own data only, RPC update own task only, no direct writes or logs', () => {
+test('STAFF permissions: own data only, RPC update own task only, no direct writes, logs, or notifications', () => {
   // Sees only own staff row
   assert.equal(psql(asUser('authenticated', UID_STAFF1, `SELECT count(*) FROM public.staff;`)), '1');
   // Sees only own task
   assert.equal(psql(asUser('authenticated', UID_STAFF1, `SELECT count(*) FROM public.tasks;`)), '1');
-  // Cannot see activity_logs
+  // Cannot see activity_logs or task_notifications
   assert.equal(psql(asUser('authenticated', UID_STAFF1, `SELECT count(*) FROM public.activity_logs;`)), '0');
+  assert.equal(psql(asUser('authenticated', UID_STAFF1, `SELECT count(*) FROM public.task_notifications;`)), '0');
 
   // Cannot directly INSERT/UPDATE/DELETE tasks
   psql(
@@ -232,37 +234,86 @@ test('STAFF permissions: own data only, RPC update own task only, no direct writ
   psql(asUser('authenticated', UID_STAFF1, `SELECT public.update_my_task('${taskStaff2Id}', 50, 'IN_PROGRESS', 'steal');`), {
     expectError: true,
   });
+
+  // Cannot insert MANUAL_REVIEW notification as STAFF
+  psql(
+    asUser(
+      'authenticated',
+      UID_STAFF1,
+      `INSERT INTO public.task_notifications (task_id, recipient_id, sender_id, trigger_type, message)
+       VALUES ('${taskStaff1Id}', (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'), (SELECT id FROM public.staff WHERE auth_user_id='${UID_STAFF1}'), 'MANUAL_REVIEW', 'Bad');`
+    ),
+    { expectError: true }
+  );
 });
 
-test('EXECUTIVE permissions: read all staff & tasks, denied on all writes and activity_logs', () => {
+test('EXECUTIVE permissions: manage all tasks (for any active staff), denied staff writes and activity_logs', () => {
   assert.equal(psql(asUser('authenticated', UID_EXEC, `SELECT count(*) FROM public.staff;`)), '5');
   assert.equal(psql(asUser('authenticated', UID_EXEC, `SELECT count(*) FROM public.tasks;`)), '2');
   assert.equal(psql(asUser('authenticated', UID_EXEC, `SELECT count(*) FROM public.activity_logs;`)), '0');
 
-  // Denied INSERT task
-  psql(
+  // Allowed INSERT task assigned to STAFF, OFFICE_HEAD, and EXECUTIVE
+  const execTaskStaff = psql(
     asUser(
       'authenticated',
       UID_EXEC,
-      `INSERT INTO public.tasks (title, assignee_id, due_date) VALUES ('Exec Task', (SELECT id FROM public.staff WHERE auth_user_id='${UID_STAFF1}'), CURRENT_DATE);`
-    ),
-    { expectError: true }
+      `INSERT INTO public.tasks (title, assignee_id, assigner_id, due_date)
+       VALUES ('Exec Task Staff', (SELECT id FROM public.staff WHERE auth_user_id='${UID_STAFF1}'), (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'), CURRENT_DATE + 3)
+       RETURNING id;`
+    )
   );
+  assert.ok(execTaskStaff);
 
-  // Denied update_my_task RPC
+  const execTaskHead = psql(
+    asUser(
+      'authenticated',
+      UID_EXEC,
+      `INSERT INTO public.tasks (title, assignee_id, assigner_id, due_date)
+       VALUES ('Exec Task Head', (SELECT id FROM public.staff WHERE auth_user_id='${UID_HEAD}'), (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'), CURRENT_DATE + 3)
+       RETURNING id;`
+    )
+  );
+  assert.ok(execTaskHead);
+
+  const execTaskSelf = psql(
+    asUser(
+      'authenticated',
+      UID_EXEC,
+      `INSERT INTO public.tasks (title, assignee_id, assigner_id, due_date)
+       VALUES ('Exec Task Self', (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'), (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'), CURRENT_DATE + 3)
+       RETURNING id;`
+    )
+  );
+  assert.ok(execTaskSelf);
+
+  // Allowed UPDATE existing task
+  const updatedTitle = psql(
+    asUser(
+      'authenticated',
+      UID_EXEC,
+      `UPDATE public.tasks SET title = 'Updated by Exec' WHERE id = '${taskStaff1Id}' RETURNING title;`
+    )
+  );
+  assert.equal(updatedTitle, 'Updated by Exec');
+
+  // Denied UPDATE staff table (0 rows affected)
+  psql(asUser('authenticated', UID_EXEC, `UPDATE public.staff SET position = 'Hacked' WHERE auth_user_id = '${UID_STAFF2}';`));
+  assert.equal(psql(`SELECT position FROM public.staff WHERE auth_user_id = '${UID_STAFF2}';`), 'Officer');
+
+  // Denied update_my_task RPC (EXECUTIVE uses direct UPDATE policy instead)
   psql(asUser('authenticated', UID_EXEC, `SELECT public.update_my_task('${taskStaff1Id}', 50, 'IN_PROGRESS', 'nope');`), {
     expectError: true,
   });
 });
 
-test('OFFICE_HEAD permissions: manage staff/tasks, read activity_logs, denied direct log writes', () => {
+test('OFFICE_HEAD permissions: manage non-executive tasks only, read activity_logs, denied executive task writes & direct log writes', () => {
   assert.equal(psql(asUser('authenticated', UID_HEAD, `SELECT count(*) FROM public.staff;`)), '5');
   assert.equal(psql(asUser('authenticated', UID_HEAD, `SELECT count(*) FROM public.tasks;`)), '2');
 
   const logCount = Number(psql(asUser('authenticated', UID_HEAD, `SELECT count(*) FROM public.activity_logs;`)));
   assert.ok(logCount > 0, 'Trigger should have recorded activity logs');
 
-  // Can insert and soft-delete task
+  // Can insert task for STAFF
   const createdId = psql(
     asUser(
       'authenticated',
@@ -281,6 +332,64 @@ test('OFFICE_HEAD permissions: manage staff/tasks, read activity_logs, denied di
   );
   assert.ok(createdId);
 
+  // Can insert task for OFFICE_HEAD (self)
+  const createdSelf = psql(
+    asUser(
+      'authenticated',
+      UID_HEAD,
+      `INSERT INTO public.tasks (title, assignee_id, assigner_id, due_date, progress, status)
+       VALUES (
+         'Head Self Task',
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_HEAD}'),
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_HEAD}'),
+         CURRENT_DATE + 2,
+         0,
+         'PENDING'
+       )
+       RETURNING id;`
+    )
+  );
+  assert.ok(createdSelf);
+
+  // Denied INSERT task assigned to EXECUTIVE
+  psql(
+    asUser(
+      'authenticated',
+      UID_HEAD,
+      `INSERT INTO public.tasks (title, assignee_id, assigner_id, due_date)
+       VALUES (
+         'Head To Exec Forbidden',
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'),
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_HEAD}'),
+         CURRENT_DATE + 2
+       );`
+    ),
+    { expectError: true }
+  );
+
+  // Denied reassigning an existing STAFF task to EXECUTIVE
+  psql(
+    asUser(
+      'authenticated',
+      UID_HEAD,
+      `UPDATE public.tasks SET assignee_id = (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}') WHERE id = '${taskStaff1Id}';`
+    ),
+    { expectError: true }
+  );
+
+  // Insert a task owned by EXECUTIVE (committed) and verify OFFICE_HEAD cannot update/soft-delete it
+  const execOwnedTaskId = psql(`
+    INSERT INTO public.tasks (title, assignee_id, assigner_id, due_date)
+    VALUES ('Exec Owned', (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'), (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'), CURRENT_DATE + 4)
+    RETURNING id;
+  `).split('\n')[0];
+
+  psql(asUser('authenticated', UID_HEAD, `UPDATE public.tasks SET is_deleted = true WHERE id = '${execOwnedTaskId}';`));
+  assert.equal(psql(`SELECT is_deleted FROM public.tasks WHERE id = '${execOwnedTaskId}';`), 'f');
+
+  // Clean up committed test task
+  psql(`DELETE FROM public.tasks WHERE id = '${execOwnedTaskId}';`);
+
   // Cannot insert/delete activity_logs directly
   psql(
     asUser(
@@ -292,10 +401,112 @@ test('OFFICE_HEAD permissions: manage staff/tasks, read activity_logs, denied di
   );
 });
 
+test('task_notifications: auto trigger on DONE/BLOCKED, OFFICE_HEAD manual review, EXECUTIVE read/ack only', () => {
+  // 1. Trigger creates STATUS_DONE notification automatically when STAFF calls update_my_task with DONE
+  const notifCountInTx = psql(
+    asUser(
+      'authenticated',
+      UID_STAFF1,
+      `SELECT public.update_my_task('${taskStaff1Id}', 100, 'DONE', 'All done');
+       RESET ROLE;
+       SELECT count(*) FROM public.task_notifications WHERE task_id = '${taskStaff1Id}' AND trigger_type = 'STATUS_DONE';`
+    )
+  ).split('\n').pop();
+  assert.equal(notifCountInTx, '1');
+
+  // 2. Trigger creates STATUS_BLOCKED notification automatically when STAFF calls update_my_task with BLOCKED
+  const blockedCountInTx = psql(
+    asUser(
+      'authenticated',
+      UID_STAFF1,
+      `SELECT public.update_my_task('${taskStaff1Id}', 40, 'BLOCKED', 'Waiting doc');
+       RESET ROLE;
+       SELECT count(*) FROM public.task_notifications WHERE task_id = '${taskStaff1Id}' AND trigger_type = 'STATUS_BLOCKED';`
+    )
+  ).split('\n').pop();
+  assert.equal(blockedCountInTx, '1');
+
+  // 3. OFFICE_HEAD can insert MANUAL_REVIEW notification for active EXECUTIVE
+  const manualId = psql(
+    asUser(
+      'authenticated',
+      UID_HEAD,
+      `INSERT INTO public.task_notifications (task_id, recipient_id, sender_id, trigger_type, message)
+       VALUES (
+         '${taskStaff1Id}',
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'),
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_HEAD}'),
+         'MANUAL_REVIEW',
+         'Please review'
+       )
+       RETURNING id;`
+    )
+  );
+  assert.ok(manualId);
+
+  // 4. OFFICE_HEAD cannot spoof trigger_type != MANUAL_REVIEW
+  psql(
+    asUser(
+      'authenticated',
+      UID_HEAD,
+      `INSERT INTO public.task_notifications (task_id, recipient_id, sender_id, trigger_type, message)
+       VALUES (
+         '${taskStaff1Id}',
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'),
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_HEAD}'),
+         'STATUS_DONE',
+         'Spoof'
+       );`
+    ),
+    { expectError: true }
+  );
+
+  // 5. Commit a notification and verify EXECUTIVE can read and update is_read/read_at, but NOT message
+  const committedNotifId = psql(`
+    INSERT INTO public.task_notifications (task_id, recipient_id, sender_id, trigger_type, message)
+    VALUES (
+      '${taskStaff1Id}',
+      (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'),
+      (SELECT id FROM public.staff WHERE auth_user_id='${UID_HEAD}'),
+      'MANUAL_REVIEW',
+      'Committed review notice'
+    )
+    RETURNING id;
+  `).split('\n')[0];
+
+  assert.equal(psql(asUser('authenticated', UID_EXEC, `SELECT count(*) FROM public.task_notifications;`)), '1');
+  assert.equal(psql(asUser('authenticated', UID_HEAD, `SELECT count(*) FROM public.task_notifications;`)), '1');
+  assert.equal(psql(asUser('authenticated', UID_STAFF1, `SELECT count(*) FROM public.task_notifications;`)), '0');
+
+  // EXECUTIVE can mark own notification as read
+  const readFlag = psql(
+    asUser(
+      'authenticated',
+      UID_EXEC,
+      `UPDATE public.task_notifications SET is_read = true, read_at = now() WHERE id = '${committedNotifId}' RETURNING is_read;`
+    )
+  );
+  assert.equal(readFlag, 't');
+
+  // EXECUTIVE cannot mutate notification message (column-level UPDATE grant)
+  psql(
+    asUser(
+      'authenticated',
+      UID_EXEC,
+      `UPDATE public.task_notifications SET message = 'Tampered' WHERE id = '${committedNotifId}';`
+    ),
+    { expectError: true }
+  );
+
+  // Clean up committed notification
+  psql(`DELETE FROM public.task_notifications WHERE id = '${committedNotifId}';`);
+});
+
 test('Inactive user (is_active=false) is denied all access', () => {
   assert.equal(psql(asUser('authenticated', UID_INACTIVE, `SELECT count(*) FROM public.staff;`)), '0');
   assert.equal(psql(asUser('authenticated', UID_INACTIVE, `SELECT count(*) FROM public.tasks;`)), '0');
   assert.equal(psql(asUser('authenticated', UID_INACTIVE, `SELECT count(*) FROM public.activity_logs;`)), '0');
+  assert.equal(psql(asUser('authenticated', UID_INACTIVE, `SELECT count(*) FROM public.task_notifications;`)), '0');
 });
 
 test('CHECK constraint enforces DONE <-> progress = 100', () => {
@@ -309,7 +520,7 @@ test('CHECK constraint enforces DONE <-> progress = 100', () => {
   );
 });
 
-test('service_role can read/insert/update staff and tasks and read activity_logs', () => {
+test('service_role can read/insert/update staff, tasks, and task_notifications and read activity_logs', () => {
   assert.equal(psql(asUser('service_role', null, `SELECT count(*) FROM public.staff;`)), '5');
   assert.equal(psql(asUser('service_role', null, `SELECT count(*) FROM public.tasks;`)), '2');
   const logCount = Number(psql(asUser('service_role', null, `SELECT count(*) FROM public.activity_logs;`)));
@@ -336,4 +547,20 @@ test('service_role can read/insert/update staff and tasks and read activity_logs
     )
   );
   assert.ok(insertedTaskId);
+
+  const insertedNotifId = psql(
+    asUser(
+      'service_role',
+      null,
+      `INSERT INTO public.task_notifications (task_id, recipient_id, trigger_type, message)
+       VALUES (
+         '${taskStaff1Id}',
+         (SELECT id FROM public.staff WHERE auth_user_id='${UID_EXEC}'),
+         'MANUAL_REVIEW',
+         'Service role test'
+       )
+       RETURNING id;`
+    )
+  );
+  assert.ok(insertedNotifId);
 });
