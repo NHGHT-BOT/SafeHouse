@@ -44,8 +44,13 @@ export function useExecutiveNotifications({
 
     void refresh();
 
+    const instanceId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : Math.random().toString(36).slice(2);
+
     const channel = supabase
-      .channel(`exec-notifications-${recipientId}`)
+      .channel(`exec-notifications-${recipientId}-${instanceId}`)
       .on(
         'postgres_changes',
         {

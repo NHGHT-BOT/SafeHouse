@@ -59,8 +59,13 @@ export function useTasksRealtime({ enabled = true, channelKey }: UseTasksRealtim
       }, 200);
     };
 
+    const instanceId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : Math.random().toString(36).slice(2);
+
     const channel = supabase
-      .channel(`safehouse-live-${channelKey}`)
+      .channel(`safehouse-live-${channelKey}-${instanceId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'tasks' },

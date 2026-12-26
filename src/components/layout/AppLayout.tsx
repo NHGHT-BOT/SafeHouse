@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useExecutiveNotifications } from '../../hooks/useExecutiveNotifications';
 import { ROLE_LABELS } from '../../types/database';
 import { NotificationBell } from './NotificationBell';
 
@@ -20,6 +21,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const showExecutiveNotifications = Boolean(
+    staff && staff.role === 'EXECUTIVE' && !staff.must_change_password,
+  );
+  const executiveNotifications = useExecutiveNotifications({
+    enabled: showExecutiveNotifications,
+    recipientId: staff?.id ?? null,
+  });
 
   const handleSignOut = async () => {
     await signOut();
@@ -107,8 +116,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
           {/* Desktop user controls */}
           <div className="hidden items-center gap-3 lg:flex">
-            {staff.role === 'EXECUTIVE' && !staff.must_change_password && (
-              <NotificationBell recipientId={staff.id} enabled={true} />
+            {showExecutiveNotifications && (
+              <NotificationBell
+                notifications={executiveNotifications.notifications}
+                unreadCount={executiveNotifications.unreadCount}
+                loading={executiveNotifications.loading}
+                markAsRead={executiveNotifications.markAsRead}
+                markAllAsRead={executiveNotifications.markAllAsRead}
+              />
             )}
             <div className="text-right">
               <p className="text-sm font-semibold leading-tight text-white">{staff.full_name}</p>
@@ -126,8 +141,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
           {/* Mobile controls */}
           <div className="flex items-center gap-2 lg:hidden">
-            {staff.role === 'EXECUTIVE' && !staff.must_change_password && (
-              <NotificationBell recipientId={staff.id} enabled={true} />
+            {showExecutiveNotifications && (
+              <NotificationBell
+                notifications={executiveNotifications.notifications}
+                unreadCount={executiveNotifications.unreadCount}
+                loading={executiveNotifications.loading}
+                markAsRead={executiveNotifications.markAsRead}
+                markAllAsRead={executiveNotifications.markAllAsRead}
+              />
             )}
             <button
               type="button"
