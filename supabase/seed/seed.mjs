@@ -25,9 +25,10 @@ try {
   process.exit(1);
 }
 
+const isOpaqueSecretKey = SUPABASE_SECRET_KEY.startsWith('sb_secret_');
 const adminHeaders = {
   apikey: SUPABASE_SECRET_KEY,
-  Authorization: `Bearer ${SUPABASE_SECRET_KEY}`,
+  ...(!isOpaqueSecretKey ? { Authorization: `Bearer ${SUPABASE_SECRET_KEY}` } : {}),
   'Content-Type': 'application/json',
 };
 
