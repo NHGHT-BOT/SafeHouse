@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test:metrics": "node --test tests/metrics.test.mjs",
     "test:rls": "node --test tests/rls-permissions.test.mjs"
   },
   "dependencies": {
