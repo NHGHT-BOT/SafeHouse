@@ -221,3 +221,65 @@ progress.task-progress::-moz-progress-bar {
   border-radius: var(--progress-bar-radius);
   transition: inline-size 0.25s ease;
 }
+
+/* Print-ready A4 report styles */
+@page {
+  size: A4 portrait;
+  margin: 14mm 12mm;
+}
+
+.print-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.print-table thead {
+  display: table-header-group;
+}
+
+.print-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.print-table th,
+.print-table td {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.print-avoid-break {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-size: 11px;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  .print-table th,
+  .print-table td {
+    padding: 5px 6px !important;
+  }
+}

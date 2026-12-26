@@ -6,6 +6,7 @@ import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { DashboardPage, type DashboardDemoData } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyTasksPage, type MyTasksDemoData } from './pages/MyTasksPage';
+import { ReportsPage, type ReportsDemoData } from './pages/ReportsPage';
 import { StaffManagementPage } from './pages/StaffManagementPage';
 import type { StaffRole } from './types/database';
 
@@ -72,7 +73,7 @@ function DevDashboardPreview() {
   if (!data) return <FullScreenLoading />;
   return (
     <div className="min-h-screen bg-slate-100">
-      <header className="bg-[#0F2942] px-4 py-3 text-white sm:px-6">
+      <header className="no-print bg-[#0F2942] px-4 py-3 text-white sm:px-6">
         <div className="mx-auto max-w-7xl">
           <p className="text-sm font-bold sm:text-base">ระบบติดตามสถานะงานและรายงานผลการปฏิบัติงาน</p>
           <p className="text-xs text-sky-200">สำนักงานคณบดี คณะครุศาสตร์ มหาวิทยาลัยราชภัฏเทพสตรี (โหมดตัวอย่าง UI)</p>
@@ -99,7 +100,7 @@ function DevMyTasksPreview() {
   if (!data) return <FullScreenLoading />;
   return (
     <div className="min-h-screen bg-slate-100">
-      <header className="bg-[#0F2942] px-4 py-3 text-white sm:px-6">
+      <header className="no-print bg-[#0F2942] px-4 py-3 text-white sm:px-6">
         <div className="mx-auto max-w-7xl">
           <p className="text-sm font-bold sm:text-base">ระบบติดตามสถานะงานและรายงานผลการปฏิบัติงาน</p>
           <p className="text-xs text-sky-200">สำนักงานคณบดี คณะครุศาสตร์ มหาวิทยาลัยราชภัฏเทพสตรี (โหมดตัวอย่าง UI)</p>
@@ -107,6 +108,34 @@ function DevMyTasksPreview() {
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         <MyTasksPage demoData={data} />
+      </main>
+    </div>
+  );
+}
+
+function DevReportsPreview() {
+  const [data, setData] = useState<ReportsDemoData | null>(null);
+  useEffect(() => {
+    void import('./dev/demoReportData').then((mod) => {
+      setData({
+        role: 'OFFICE_HEAD',
+        staffId: mod.DEMO_REPORT_STAFF[0].id,
+        staffList: mod.DEMO_REPORT_STAFF,
+        tasks: mod.DEMO_REPORT_TASKS,
+      });
+    });
+  }, []);
+  if (!data) return <FullScreenLoading />;
+  return (
+    <div className="min-h-screen bg-slate-100 print:bg-white">
+      <header className="no-print bg-[#0F2942] px-4 py-3 text-white sm:px-6">
+        <div className="mx-auto max-w-7xl">
+          <p className="text-sm font-bold sm:text-base">ระบบติดตามสถานะงานและรายงานผลการปฏิบัติงาน</p>
+          <p className="text-xs text-sky-200">สำนักงานคณบดี คณะครุศาสตร์ มหาวิทยาลัยราชภัฏเทพสตรี (โหมดตัวอย่างรายงาน 32 รายการ)</p>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 print:max-w-none print:p-0">
+        <ReportsPage demoData={data} />
       </main>
     </div>
   );
@@ -144,6 +173,14 @@ export default function App() {
             }
           />
           <Route
+            path="/reports"
+            element={
+              <ProtectedRoute allowedRoles={['EXECUTIVE', 'OFFICE_HEAD', 'STAFF']}>
+                <ReportsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/staff"
             element={
               <ProtectedRoute allowedRoles={['OFFICE_HEAD']}>
@@ -155,6 +192,7 @@ export default function App() {
             <>
               <Route path="/preview/dashboard" element={<DevDashboardPreview />} />
               <Route path="/preview/my-tasks" element={<DevMyTasksPreview />} />
+              <Route path="/preview/reports" element={<DevReportsPreview />} />
             </>
           )}
           <Route path="*" element={<HomeRedirect />} />

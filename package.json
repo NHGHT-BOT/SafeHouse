@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:metrics": "node --test tests/metrics.test.mjs",
+    "test:reports": "node --test tests/reports.test.mjs",
     "test:rls": "node --test tests/rls-permissions.test.mjs"
   },
   "dependencies": {
