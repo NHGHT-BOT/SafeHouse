@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, CheckCircle2 } from 'lucide-react';
-import { useExecutiveNotifications } from '../../hooks/useExecutiveNotifications';
 import {
   NOTIFICATION_TYPE_LABELS,
   type NotificationTriggerType,
+  type TaskNotificationRecord,
 } from '../../types/database';
 import { formatThaiDate } from '../../utils/thaiDate';
 
@@ -29,19 +29,24 @@ function formatBangkokIsoDate(isoTimestamp: string): string {
   }
 }
 
+interface NotificationBellProps {
+  notifications: TaskNotificationRecord[];
+  unreadCount: number;
+  loading: boolean;
+  markAsRead: (notificationId: string) => Promise<boolean>;
+  markAllAsRead: () => Promise<boolean>;
+}
+
 export function NotificationBell({
-  recipientId,
-  enabled,
-}: {
-  recipientId: string;
-  enabled: boolean;
-}) {
+  notifications,
+  unreadCount,
+  loading,
+  markAsRead,
+  markAllAsRead,
+}: NotificationBellProps) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
-
-  const { notifications, unreadCount, loading, markAsRead, markAllAsRead } =
-    useExecutiveNotifications({ enabled, recipientId });
 
   useEffect(() => {
     if (!open) return;
@@ -62,8 +67,6 @@ export function NotificationBell({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [open]);
-
-  if (!enabled) return null;
 
   const handleOpenNotification = async (notificationId: string, taskId: string, isRead: boolean) => {
     if (!isRead) {
