@@ -16,7 +16,7 @@ import path from 'node:path';
  */
 
 const CONTAINER_NAME = process.env.PG_TEST_CONTAINER || 'safehouse-pg-test';
-const MIGRATION_PATH = path.resolve('supabase/migrations/20261225000001_initial_schema.sql');
+const MIGRATIONS_DIR = path.resolve('supabase/migrations');
 
 function psql(sql, { expectError = false } = {}) {
   try {
@@ -67,6 +67,9 @@ test('Setup sandbox schema, roles, migration, and fictional test data', () => {
     DO $$ BEGIN
       CREATE ROLE authenticated NOLOGIN;
     EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+    DO $$ BEGIN
+      CREATE ROLE service_role NOLOGIN BYPASSRLS;
+    EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
     CREATE SCHEMA IF NOT EXISTS auth;
     CREATE TABLE IF NOT EXISTS auth.users (
@@ -81,22 +84,20 @@ test('Setup sandbox schema, roles, migration, and fictional test data', () => {
       SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid;
     $$;
 
-    GRANT USAGE ON SCHEMA public TO anon, authenticated;
-    GRANT USAGE ON SCHEMA auth TO anon, authenticated;
-    GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
+    GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+    GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+    GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
   `);
 
-  const migrationSql = fs.readFileSync(MIGRATION_PATH, 'utf8');
-  psql(migrationSql);
-
-  // Grant table privileges as Supabase does (RLS still enforces row/op access)
-  psql(`
-    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
-    GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;
-    REVOKE INSERT, UPDATE, DELETE ON public.activity_logs FROM anon, authenticated;
-    REVOKE INSERT, DELETE ON public.staff FROM anon, authenticated;
-    REVOKE DELETE ON public.tasks FROM anon, authenticated;
-  `);
+  const migrationFiles = fs
+    .readdirSync(MIGRATIONS_DIR)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+  assert.ok(migrationFiles.length >= 2, 'Expected initial schema and grant migrations');
+  for (const file of migrationFiles) {
+    const migrationSql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
+    psql(migrationSql);
+  }
 
   // Insert fictional auth.users & staff
   psql(`
@@ -146,9 +147,9 @@ test('Setup sandbox schema, roles, migration, and fictional test data', () => {
 });
 
 test('Unauthenticated (anon) cannot read or write any table or RPC', () => {
-  assert.equal(psql(asUser('anon', null, `SELECT count(*) FROM public.staff;`)), '0');
-  assert.equal(psql(asUser('anon', null, `SELECT count(*) FROM public.tasks;`)), '0');
-  assert.equal(psql(asUser('anon', null, `SELECT count(*) FROM public.activity_logs;`)), '0');
+  psql(asUser('anon', null, `SELECT count(*) FROM public.staff;`), { expectError: true });
+  psql(asUser('anon', null, `SELECT count(*) FROM public.tasks;`), { expectError: true });
+  psql(asUser('anon', null, `SELECT count(*) FROM public.activity_logs;`), { expectError: true });
 
   psql(asUser('anon', null, `SELECT public.update_my_task('${taskStaff1Id}', 50, 'IN_PROGRESS', 'hack');`), {
     expectError: true,
@@ -293,4 +294,33 @@ test('CHECK constraint enforces DONE <-> progress = 100', () => {
     `INSERT INTO public.tasks (title, assignee_id, due_date, progress, status) VALUES ('Bad InProg', (SELECT id FROM public.staff WHERE auth_user_id='${UID_STAFF1}'), CURRENT_DATE, 100, 'IN_PROGRESS');`,
     { expectError: true }
   );
+});
+
+test('service_role can read/insert/update staff and tasks and read activity_logs', () => {
+  assert.equal(psql(asUser('service_role', null, `SELECT count(*) FROM public.staff;`)), '5');
+  assert.equal(psql(asUser('service_role', null, `SELECT count(*) FROM public.tasks;`)), '2');
+  const logCount = Number(psql(asUser('service_role', null, `SELECT count(*) FROM public.activity_logs;`)));
+  assert.ok(logCount > 0, 'service_role should be able to read activity_logs');
+
+  const insertedStaffId = psql(
+    asUser(
+      'service_role',
+      null,
+      `INSERT INTO public.staff (full_name, position, unit, email, role)
+       VALUES ('Seed Test', 'Officer', 'Unit Z', 'seedtest@test.local', 'STAFF')
+       RETURNING id;`
+    )
+  );
+  assert.ok(insertedStaffId);
+
+  const insertedTaskId = psql(
+    asUser(
+      'service_role',
+      null,
+      `INSERT INTO public.tasks (title, assignee_id, due_date, progress, status)
+       VALUES ('Seed Task', (SELECT id FROM public.staff WHERE auth_user_id='${UID_STAFF1}'), CURRENT_DATE + 1, 0, 'PENDING')
+       RETURNING id;`
+    )
+  );
+  assert.ok(insertedTaskId);
 });
